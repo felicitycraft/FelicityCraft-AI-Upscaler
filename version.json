@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "notes": "Smooth Finish, Fit button, no OK popups, brand bar",
+  "files": {
+    "Shakil_Upscaler.py": {
+      "sha256": "55f32c08bde9edd959a53b699cbc24f585e83076797694ace85140c6b350066e",
+      "size": 37123
+    },
+    "glass_ui.py": {
+      "sha256": "175789c637bb4f5e78dde7188fd5f5574f1ba48502419c28787f90aee553f8aa",
+      "size": 15721
+    },
+    "upscale_engine.py": {
+      "sha256": "cf677fd46197705d050749898f2a78deb7fe14a552e4d93d2884c42a36789d15",
+      "size": 4471
+    },
+    "smooth.py": {
+      "sha256": "494977aea3a45ab452327b2abc343bdbddd4186046e7fa02e840927d88fe1bd8",
+      "size": 4049
+    },
+    "brand_assets.py": {
+      "sha256": "bd85a11f93b380d44bf9e2e09c2b0d6466101603dfa1f0f32face2e16e7402ee",
+      "size": 56664
+    }
+  }
+}
