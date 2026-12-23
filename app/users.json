@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "users": {
+    "felicity": {
+      "name": "Shakil Ahmed",
+      "role": "owner",
+      "disabled": false,
+      "salt": "09f67c9de7a0d45d50bceb26467e2fc6",
+      "iters": 600000,
+      "hash": "48971752fa9da99a2de506f8c342b25454c72ff6a6e8143edf84aff92d1e76fd"
+    }
+  }
+}

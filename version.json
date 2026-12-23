@@ -1,26 +1,50 @@
 {
-  "version": 2,
-  "notes": "Smooth Finish, Fit button, no OK popups, brand bar",
+  "version": 4,
+  "notes": "Gmail sign-up ready, owner tool update",
   "files": {
+    "FelicityCraft_Upscaler.py": {
+      "sha256": "c834aa07f8deb6958a2c9f392272942b3180ca125d3383a0434d2361400e1cf7",
+      "size": 57660
+    },
     "Shakil_Upscaler.py": {
-      "sha256": "55f32c08bde9edd959a53b699cbc24f585e83076797694ace85140c6b350066e",
-      "size": 37123
+      "sha256": "39702efa554cfb68a40c91c714f58d24f3d8f42e77653ef216742525a19448e4",
+      "size": 236
+    },
+    "auth.py": {
+      "sha256": "22b63ddf2acdf1e4b1c7e759e8e2aab678b219006ce865b9bbe3ee7ab994caa5",
+      "size": 3088
+    },
+    "brand_assets.py": {
+      "sha256": "bd85a11f93b380d44bf9e2e09c2b0d6466101603dfa1f0f32face2e16e7402ee",
+      "size": 56664
+    },
+    "compare_view.py": {
+      "sha256": "90bab0b5850de08d3f8ef6aa34f3d7c43ebd567123eca5e0f79fbf83d50eb407",
+      "size": 3271
+    },
+    "firebase_auth.py": {
+      "sha256": "f39b5fea3dedcd72b7075c51b4dbdefc35cf397d06105ec0335756fad3030b1e",
+      "size": 5209
     },
     "glass_ui.py": {
       "sha256": "175789c637bb4f5e78dde7188fd5f5574f1ba48502419c28787f90aee553f8aa",
       "size": 15721
     },
-    "upscale_engine.py": {
-      "sha256": "cf677fd46197705d050749898f2a78deb7fe14a552e4d93d2884c42a36789d15",
-      "size": 4471
-    },
     "smooth.py": {
       "sha256": "494977aea3a45ab452327b2abc343bdbddd4186046e7fa02e840927d88fe1bd8",
       "size": 4049
     },
-    "brand_assets.py": {
-      "sha256": "bd85a11f93b380d44bf9e2e09c2b0d6466101603dfa1f0f32face2e16e7402ee",
-      "size": 56664
+    "upscale_engine.py": {
+      "sha256": "cf677fd46197705d050749898f2a78deb7fe14a552e4d93d2884c42a36789d15",
+      "size": 4471
+    },
+    "users.json": {
+      "sha256": "f8f809bee778ab051ab54d230a747ee25add4c44b0026a6e881900838cc83f18",
+      "size": 292
+    },
+    "firebase_config.json": {
+      "sha256": "bacf14db53740a5c5e274f6fcf222c978119b201bf8d982c4183c40c0986dd1a",
+      "size": 51
     }
   }
 }

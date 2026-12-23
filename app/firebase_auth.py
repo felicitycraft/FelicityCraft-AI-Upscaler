@@ -1,0 +1,124 @@
+# -*- coding: utf-8 -*-
+"""Online accounts for Felicity Craft Upscaler (Firebase Authentication, plain HTTPS - no extra libraries).
+
+* Gmail only. One permanent account per Gmail inbox (dots, +tags and googlemail.com are folded together).
+* A new account must confirm its Gmail through a link in a verification email before it can sign in.
+* The owner sees every account in the Firebase Console (only the owner's Google login opens it).
+
+The Web API key lives in firebase_config.json. It is not a secret (it only identifies the project).
+Until a key is set, configured() is False and the app falls back to the local users.json login.
+"""
+import json
+import os
+import re
+import socket
+import urllib.error
+import urllib.request
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_FILE = os.path.join(BASE_DIR, 'firebase_config.json')
+API = os.environ.get('FC_FIREBASE_URL', 'https://identitytoolkit.googleapis.com/v1').rstrip('/')
+TIMEOUT = 12
+MIN_PASSWORD = 8
+
+MESSAGES = {
+    'EMAIL_EXISTS': 'This Gmail already has an account. Please sign in instead.',
+    'INVALID_LOGIN_CREDENTIALS': 'Wrong Gmail or password.',
+    'INVALID_PASSWORD': 'Wrong Gmail or password.',
+    'EMAIL_NOT_FOUND': 'Wrong Gmail or password.',
+    'USER_DISABLED': 'This account has been disabled. Please contact the owner.',
+    'TOO_MANY_ATTEMPTS_TRY_LATER': 'Too many attempts. Please wait a few minutes and try again.',
+    'WEAK_PASSWORD': f'Password must be at least {MIN_PASSWORD} characters.',
+    'INVALID_EMAIL': 'Please enter a valid Gmail address.',
+    'OPERATION_NOT_ALLOWED': 'Sign-in is not switched on yet. Please contact the owner.',
+    'API_KEY_NOT_VALID': 'The app is not set up correctly (bad API key). Please contact the owner.',
+    'INVALID_ID_TOKEN': 'Please sign in again.',
+}
+
+
+class AuthError(Exception):
+    def __init__(self, code, message=None):
+        super().__init__(message or MESSAGES.get(code, 'Something went wrong. Please try again.'))
+        self.code = code
+
+
+def _key():
+    try:
+        with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+            return str(json.load(f).get('apiKey', '')).strip()
+    except Exception:  # noqa: BLE001
+        return ''
+
+
+def configured():
+    k = _key()
+    return len(k) >= 20 and not k.upper().startswith('PASTE')
+
+
+def canon_gmail(email):
+    """Return the one canonical form of a Gmail address, or raise AuthError."""
+    e = (email or '').strip().lower()
+    if e.count('@') != 1:
+        raise AuthError('INVALID_EMAIL')
+    local, domain = e.split('@')
+    if domain not in ('gmail.com', 'googlemail.com'):
+        raise AuthError('NOT_GMAIL', 'Only Gmail addresses (@gmail.com) can be used.')
+    local = local.split('+', 1)[0].replace('.', '')
+    if not re.fullmatch(r'[a-z0-9]{6,30}', local):
+        raise AuthError('INVALID_EMAIL')
+    return f'{local}@gmail.com'
+
+
+def _post(endpoint, body):
+    if not configured():
+        raise AuthError('NOT_CONFIGURED', 'Online sign-in is not set up yet.')
+    url = f'{API}/{endpoint}?key={_key()}'
+    req = urllib.request.Request(url, data=json.dumps(body).encode('utf-8'),
+                                 headers={'Content-Type': 'application/json'}, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode('utf-8') or '{}')
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode('utf-8'))['error']['message']
+        except Exception:  # noqa: BLE001
+            msg = 'UNKNOWN'
+        code = msg.split(' ')[0].split(':')[0]
+        if code == 'API_KEY_INVALID' or 'API key not valid' in msg:
+            code = 'API_KEY_NOT_VALID'
+        raise AuthError(code)
+    except (urllib.error.URLError, socket.timeout, ConnectionError, OSError):
+        raise AuthError('NETWORK', 'No internet connection. Please connect and try again.')
+
+
+def sign_up(email, password):
+    """Create the account and send the verification email."""
+    email = canon_gmail(email)
+    if len(password or '') < MIN_PASSWORD:
+        raise AuthError('WEAK_PASSWORD')
+    res = _post('accounts:signUp', {'email': email, 'password': password, 'returnSecureToken': True})
+    _post('accounts:sendOobCode', {'requestType': 'VERIFY_EMAIL', 'idToken': res['idToken']})
+    return {'email': email}
+
+
+def sign_in(email, password):
+    """Returns {'email', 'verified', 'idToken'}. Raises AuthError on wrong details."""
+    email = canon_gmail(email)
+    if not password:
+        raise AuthError('INVALID_LOGIN_CREDENTIALS')
+    res = _post('accounts:signInWithPassword', {'email': email, 'password': password, 'returnSecureToken': True})
+    info = _post('accounts:lookup', {'idToken': res['idToken']})
+    users = info.get('users') or [{}]
+    return {'email': email, 'verified': bool(users[0].get('emailVerified')), 'idToken': res['idToken']}
+
+
+def resend_verification(email, password):
+    r = sign_in(email, password)
+    if r['verified']:
+        return r
+    _post('accounts:sendOobCode', {'requestType': 'VERIFY_EMAIL', 'idToken': r['idToken']})
+    return r
+
+
+def reset_password(email):
+    _post('accounts:sendOobCode', {'requestType': 'PASSWORD_RESET', 'email': canon_gmail(email)})
