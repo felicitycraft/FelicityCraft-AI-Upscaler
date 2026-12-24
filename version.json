@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "notes": "Gmail sign-up ready, owner tool update",
+  "version": 5,
+  "notes": "Gmail sign-up switched on (Firebase key set)",
   "files": {
     "FelicityCraft_Upscaler.py": {
       "sha256": "c834aa07f8deb6958a2c9f392272942b3180ca125d3383a0434d2361400e1cf7",
@@ -23,8 +23,8 @@
       "size": 3271
     },
     "firebase_auth.py": {
-      "sha256": "f39b5fea3dedcd72b7075c51b4dbdefc35cf397d06105ec0335756fad3030b1e",
-      "size": 5209
+      "sha256": "68961521b874702543526f11a401c6cf37bf5bd7c425cb5fd0e843e42555d8d4",
+      "size": 6670
     },
     "glass_ui.py": {
       "sha256": "175789c637bb4f5e78dde7188fd5f5574f1ba48502419c28787f90aee553f8aa",
@@ -43,8 +43,8 @@
       "size": 292
     },
     "firebase_config.json": {
-      "sha256": "bacf14db53740a5c5e274f6fcf222c978119b201bf8d982c4183c40c0986dd1a",
-      "size": 51
+      "sha256": "6d9138b13ec4d88a1fe0e59ee3f5f8322f3d2b92408c4f7bc6a589d9d137e18c",
+      "size": 53
     }
   }
 }

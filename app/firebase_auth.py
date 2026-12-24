@@ -33,6 +33,7 @@ MESSAGES = {
     'OPERATION_NOT_ALLOWED': 'Sign-in is not switched on yet. Please contact the owner.',
     'API_KEY_NOT_VALID': 'The app is not set up correctly (bad API key). Please contact the owner.',
     'INVALID_ID_TOKEN': 'Please sign in again.',
+    'REFERRER_BLOCKED': 'This API key is limited to websites. The owner must set its application restriction to None in Google Cloud.',
 }
 
 
@@ -84,6 +85,8 @@ def _post(endpoint, body):
         except Exception:  # noqa: BLE001
             msg = 'UNKNOWN'
         code = msg.split(' ')[0].split(':')[0]
+        if 'referer' in msg.lower():
+            code = 'REFERRER_BLOCKED'
         if code == 'API_KEY_INVALID' or 'API key not valid' in msg:
             code = 'API_KEY_NOT_VALID'
         raise AuthError(code)
@@ -122,3 +125,26 @@ def resend_verification(email, password):
 
 def reset_password(email):
     _post('accounts:sendOobCode', {'requestType': 'PASSWORD_RESET', 'email': canon_gmail(email)})
+
+
+def diagnose():
+    """Owner check: is the saved key valid and is Email/Password switched on? Returns (ok, message)."""
+    if not configured():
+        return False, 'No API key is saved yet.'
+    try:
+        _post('accounts:signInWithPassword', {'email': 'key-test-user-0000@gmail.com',
+                                              'password': 'not-a-real-password-0', 'returnSecureToken': True})
+        return True, 'Connected.'
+    except AuthError as e:
+        if e.code in ('EMAIL_NOT_FOUND', 'INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD'):
+            return True, 'The key works and Email/Password sign-in is ON. Gmail sign-up is ready.'
+        if e.code == 'OPERATION_NOT_ALLOWED':
+            return False, ('The key is valid, but Email/Password sign-in is OFF. Firebase Console > Authentication > '
+                           'Sign-in method > Email/Password > Enable > Save.')
+        if e.code == 'API_KEY_NOT_VALID':
+            return False, 'Firebase says this API key is not valid. Copy it again exactly (watch O vs 0 and l vs I).'
+        if e.code == 'REFERRER_BLOCKED':
+            return False, str(e)
+        if e.code == 'NETWORK':
+            return False, str(e)
+        return False, f'Firebase answered: {e.code}'
