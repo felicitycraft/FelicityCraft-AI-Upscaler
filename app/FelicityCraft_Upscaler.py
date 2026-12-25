@@ -6,6 +6,7 @@ Created by Shakil Ahmed  |  Owner: Shakil Ahmed  |  Brand: Felicity Craft
 import json
 import os
 import queue
+import subprocess
 import threading
 import time
 import traceback
@@ -16,6 +17,7 @@ from PIL import Image, ImageTk
 
 import auth
 import firebase_auth as fba
+import session_store
 import compare_view as cvw
 import glass_ui as gu
 from smooth import smooth_finish, NAMES as SMOOTH_NAMES
@@ -28,7 +30,7 @@ except Exception:  # noqa: BLE001 - the app still works without the brand images
 
 # ---------------- theme / identity ----------------
 APP_NAME = 'Felicity Craft Upscaler'
-VERSION = 'v4.0'
+VERSION = 'v4.1'
 OWNER = 'Shakil Ahmed'
 BRAND = 'Felicity Craft'
 FONT = 'Segoe UI'
@@ -122,6 +124,48 @@ def run_batch(files, out_dir, sess, in_name, tile, scale, smooth, cb, cancel_eve
             log_error(f'batch file {name}')
             cb('error', i, total, name, str(e))
     cb('finished', ok, total)
+
+
+def ensure_shortcut():
+    """Windows, once per folder: put a 'Felicity Craft Upscaler' shortcut on the Desktop and remove the
+    'downloaded from the internet' mark from the start files, so Windows stops showing the security popup."""
+    if os.name != 'nt':
+        return
+    flag = os.path.join(session_store.DIR, 'shortcut.json')
+    try:
+        with open(flag, 'r', encoding='utf-8') as f:
+            if json.load(f).get('dir') == BASE_DIR:
+                return
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        ico = os.path.join(BASE_DIR, 'app_icon.ico')
+        if brand_assets and not os.path.exists(ico):
+            brand_assets.logo().convert('RGBA').resize((256, 256), Image.LANCZOS).save(
+                ico, format='ICO', sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
+        script = (
+            "$ErrorActionPreference='SilentlyContinue';"
+            "Get-ChildItem -LiteralPath $env:FC_DIR -File | Unblock-File;"
+            "Get-ChildItem -LiteralPath (Join-Path $env:FC_DIR '_admin') -File | Unblock-File;"
+            "$ErrorActionPreference='Stop';"
+            "$ws=New-Object -ComObject WScript.Shell;"
+            "$lnk=$ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Felicity Craft Upscaler.lnk'));"
+            "$lnk.TargetPath=$env:ComSpec;"
+            "$lnk.Arguments='/c \"'+$env:FC_BAT+'\"';"
+            "$lnk.WorkingDirectory=$env:FC_DIR;"
+            "$lnk.WindowStyle=7;"
+            "$lnk.IconLocation=$env:FC_ICO;"
+            "$lnk.Description='Felicity Craft Upscaler';"
+            "$lnk.Save()")
+        env = dict(os.environ, FC_DIR=BASE_DIR, FC_BAT=os.path.join(BASE_DIR, 'START.bat'), FC_ICO=ico)
+        r = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+                           env=env, creationflags=0x08000000, capture_output=True, timeout=40)
+        if r.returncode == 0:
+            os.makedirs(session_store.DIR, exist_ok=True)
+            with open(flag, 'w', encoding='utf-8') as f:
+                json.dump({'dir': BASE_DIR}, f)
+    except Exception:  # noqa: BLE001 - a missing shortcut must never stop the app
+        log_error('shortcut')
 
 
 # ---------------- clickable regions & canvas widgets (all state lives in the App dicts so a resize can rebuild them) ----------------
@@ -487,6 +531,11 @@ class App(tk.Tk):
                            'mode': 'signin', 'need_verify': False}
         self.e_user = self.e_pw = self.e_pw2 = None
         self.auth_busy = False
+        self.restoring, self.restore_info = False, None
+        if fba.configured():                           # signed in before on this PC? then sign in silently
+            rec = session_store.load()
+            if rec:
+                self.restoring, self.restore_info = True, rec
         self.sel = {'tab': 0, 's_model': 1, 's_scale': 2, 's_smooth': 2,
                     'b_model': 0, 'b_scale': 2, 'b_smooth': 2}
         self.tx = {'s_info': ('No image selected', TEXT),
@@ -536,6 +585,9 @@ class App(tk.Tk):
 
         self.build()
         self.after(150, self.poll_queue)
+        if self.restoring:
+            threading.Thread(target=self._restore_worker, args=(self.restore_info,), daemon=True).start()
+        threading.Thread(target=ensure_shortcut, daemon=True).start()
 
     # ---------- geometry helpers ----------
     @property
@@ -599,6 +651,8 @@ class App(tk.Tk):
 
     # ---------- layout (logical units; the right panel and header stretch with the window) ----------
     def login_h(self):
+        if self.restoring:
+            return 330
         return 560 if (self.login_vals['mode'] == 'signup' and fba.configured()) else 510
 
     def login_top(self):
@@ -838,6 +892,9 @@ class App(tk.Tk):
         return item
 
     def _build_login(self):
+        if self.restoring:
+            self._build_restoring()
+            return
         W = self.Wl
         cx, top = W / 2.0, self.login_top()
         x = cx - 170
@@ -882,6 +939,59 @@ class App(tk.Tk):
             self.txt(None, cx, y + 128, 'Need an account? Please contact the owner.', 9, False, DIM, 'center')
         self._build_brand()
         self.after(120, lambda: self.e_user and (self.e_pw if v['user'] else self.e_user).focus_set())
+
+    def _build_restoring(self):
+        cx, top = self.Wl / 2.0, self.login_top()
+        self._logo_tile(cx - 36, top + 26, 72, 16)
+        self.txt(None, cx, top + 122, APP_NAME, 19, True, TEXT, 'center')
+        self.txt(None, cx, top + 164, 'Signing you in\u2026', 11, False, MUTED, 'center')
+        self.txt(None, cx, top + 194, (self.restore_info or {}).get('email', ''), 10, True, LABEL, 'center', 340)
+        self._link(cx, top + 270, 'Use a different account', self._cancel_restore)
+        self._build_brand()
+
+    def _restore_worker(self, rec):
+        q = self.job_q
+        try:
+            r = fba.restore(rec['refresh'])
+            if not r['verified']:
+                raise fba.AuthError('UNVERIFIED', 'Please verify your Gmail first, then sign in.')
+            q.put(('restore', True, {'email': r['email'] or rec['email'], 'refresh': r['refreshToken'],
+                                     'offline': False}))
+        except fba.AuthError as e:
+            if e.code == 'NETWORK':
+                if session_store.within_grace(rec):                    # offline: still allowed for up to 30 days
+                    q.put(('restore', True, {'email': rec['email'], 'refresh': rec['refresh'], 'offline': True}))
+                else:
+                    q.put(('restore', False, 'No internet connection. Please connect once to confirm your sign-in.',
+                           False))
+            else:                                                      # disabled / deleted / expired: sign in again
+                q.put(('restore', False, str(e), True))
+        except Exception:  # noqa: BLE001
+            log_error('restore session')
+            q.put(('restore', False, '', False))
+
+    def _restore_result(self, ok, payload, forget=False):
+        if not self.restoring:                                         # the person already chose another account
+            return
+        self.restoring = False
+        if ok:
+            if not payload['offline']:
+                try:
+                    session_store.save(payload['email'], payload['refresh'])
+                except Exception:  # noqa: BLE001
+                    log_error('save session')
+            self._enter({'username': payload['email'], 'name': payload['email'], 'role': 'user'},
+                        'Offline \u2014 signed in from this PC' if payload['offline'] else 'Welcome back')
+        else:
+            if forget:
+                session_store.clear()
+            self.login_vals.update(err=payload or '', kind='err')
+            self.build()
+
+    def _cancel_restore(self):
+        self.restoring = False
+        session_store.clear()
+        self.build()
 
     def _toggle_show(self):
         self.login_vals['show'] = not self.login_vals['show']
@@ -983,12 +1093,12 @@ class App(tk.Tk):
             return
         self._auth_start('resend', user, pw, label='Sending\u2026')
 
-    def _enter(self, rec):
+    def _enter(self, rec, note=None):
         self.user = rec
         self.screen = 'main'
         self.login_vals.update(user='', pw='', pw2='', err='', kind='err', need_verify=False, mode='signin')
         self.build()
-        self.toast(f'Welcome, {rec["name"]}', 'ok', 2500)
+        self.toast(note or f'Welcome, {rec["name"]}', 'ok', 2500)
 
     def _auth_result(self, action, ok, payload):
         if self.screen != 'login':
@@ -1001,6 +1111,11 @@ class App(tk.Tk):
             return
         if action == 'signin':
             if payload['verified']:
+                try:
+                    if payload.get('refreshToken'):
+                        session_store.save(payload['email'], payload['refreshToken'])
+                except Exception:  # noqa: BLE001
+                    log_error('save session')
                 self._enter({'username': payload['email'], 'name': payload['email'], 'role': 'user'})
             else:
                 self.login_vals.update(need_verify=True)
@@ -1024,6 +1139,8 @@ class App(tk.Tk):
         if self.working:
             self.toast('Please wait until the current job finishes (or press Stop).', 'warn')
             return
+        session_store.clear()
+        self.restoring = False
         self.user, self.screen = None, 'login'
         self.login_vals.update(user='', pw='', pw2='', err='', kind='err', mode='signin', need_verify=False)
         self.view_before = self.view_after = self.result_img = self.src_img = None
@@ -1269,6 +1386,8 @@ class App(tk.Tk):
         k = msg[0]
         if k == 'auth':
             self._auth_result(msg[1], msg[2], msg[3])
+        elif k == 'restore':
+            self._restore_result(*msg[1:])
         elif k == 's_status':
             self.settxt('s_status', msg[1], MUTED)
         elif k == 's_prog':

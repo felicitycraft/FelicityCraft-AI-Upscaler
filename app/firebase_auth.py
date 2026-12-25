@@ -13,11 +13,13 @@ import os
 import re
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, 'firebase_config.json')
 API = os.environ.get('FC_FIREBASE_URL', 'https://identitytoolkit.googleapis.com/v1').rstrip('/')
+TOKEN_API = os.environ.get('FC_SECURETOKEN_URL', 'https://securetoken.googleapis.com/v1').rstrip('/')
 TIMEOUT = 12
 MIN_PASSWORD = 8
 
@@ -33,6 +35,9 @@ MESSAGES = {
     'OPERATION_NOT_ALLOWED': 'Sign-in is not switched on yet. Please contact the owner.',
     'API_KEY_NOT_VALID': 'The app is not set up correctly (bad API key). Please contact the owner.',
     'INVALID_ID_TOKEN': 'Please sign in again.',
+    'TOKEN_EXPIRED': 'Your saved sign-in expired. Please sign in again.',
+    'USER_NOT_FOUND': 'This account no longer exists. Please contact the owner.',
+    'INVALID_REFRESH_TOKEN': 'Your saved sign-in is no longer valid. Please sign in again.',
     'REFERRER_BLOCKED': 'This API key is limited to websites. The owner must set its application restriction to None in Google Cloud.',
 }
 
@@ -70,12 +75,8 @@ def canon_gmail(email):
     return f'{local}@gmail.com'
 
 
-def _post(endpoint, body):
-    if not configured():
-        raise AuthError('NOT_CONFIGURED', 'Online sign-in is not set up yet.')
-    url = f'{API}/{endpoint}?key={_key()}'
-    req = urllib.request.Request(url, data=json.dumps(body).encode('utf-8'),
-                                 headers={'Content-Type': 'application/json'}, method='POST')
+def _request(url, data, content_type):
+    req = urllib.request.Request(url, data=data, headers={'Content-Type': content_type}, method='POST')
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             return json.loads(r.read().decode('utf-8') or '{}')
@@ -92,6 +93,12 @@ def _post(endpoint, body):
         raise AuthError(code)
     except (urllib.error.URLError, socket.timeout, ConnectionError, OSError):
         raise AuthError('NETWORK', 'No internet connection. Please connect and try again.')
+
+
+def _post(endpoint, body):
+    if not configured():
+        raise AuthError('NOT_CONFIGURED', 'Online sign-in is not set up yet.')
+    return _request(f'{API}/{endpoint}?key={_key()}', json.dumps(body).encode('utf-8'), 'application/json')
 
 
 def sign_up(email, password):
@@ -112,7 +119,28 @@ def sign_in(email, password):
     res = _post('accounts:signInWithPassword', {'email': email, 'password': password, 'returnSecureToken': True})
     info = _post('accounts:lookup', {'idToken': res['idToken']})
     users = info.get('users') or [{}]
-    return {'email': email, 'verified': bool(users[0].get('emailVerified')), 'idToken': res['idToken']}
+    return {'email': email, 'verified': bool(users[0].get('emailVerified')), 'idToken': res['idToken'],
+            'refreshToken': res.get('refreshToken', '')}
+
+
+def restore(refresh_token):
+    """Silent sign-in from the saved login. Returns {'email','verified','refreshToken'} or raises AuthError.
+    Disabled or deleted accounts are refused here, so the owner can lock someone out from the Firebase Console."""
+    if not configured():
+        raise AuthError('NOT_CONFIGURED', 'Online sign-in is not set up yet.')
+    data = urllib.parse.urlencode({'grant_type': 'refresh_token', 'refresh_token': refresh_token}).encode('utf-8')
+    res = _request(f'{TOKEN_API}/token?key={_key()}', data, 'application/x-www-form-urlencoded')
+    id_token = res.get('id_token') or res.get('idToken')
+    if not id_token:
+        raise AuthError('INVALID_REFRESH_TOKEN')
+    info = _post('accounts:lookup', {'idToken': id_token})
+    users = info.get('users') or []
+    if not users:
+        raise AuthError('USER_NOT_FOUND')
+    if users[0].get('disabled'):
+        raise AuthError('USER_DISABLED')
+    return {'email': users[0].get('email', ''), 'verified': bool(users[0].get('emailVerified')),
+            'refreshToken': res.get('refresh_token') or res.get('refreshToken') or refresh_token}
 
 
 def resend_verification(email, password):

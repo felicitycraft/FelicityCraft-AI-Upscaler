@@ -1,10 +1,10 @@
 {
-  "version": 5,
-  "notes": "Gmail sign-up switched on (Firebase key set)",
+  "version": 6,
+  "notes": "Stay signed in on each PC, desktop shortcut, no start popup",
   "files": {
     "FelicityCraft_Upscaler.py": {
-      "sha256": "c834aa07f8deb6958a2c9f392272942b3180ca125d3383a0434d2361400e1cf7",
-      "size": 57660
+      "sha256": "2975a262302024431e771130c39eeb8d0c1a32e833f116f481e736aa3cbac60f",
+      "size": 63629
     },
     "Shakil_Upscaler.py": {
       "sha256": "39702efa554cfb68a40c91c714f58d24f3d8f42e77653ef216742525a19448e4",
@@ -23,12 +23,16 @@
       "size": 3271
     },
     "firebase_auth.py": {
-      "sha256": "68961521b874702543526f11a401c6cf37bf5bd7c425cb5fd0e843e42555d8d4",
-      "size": 6670
+      "sha256": "6164db72428a28141f66a1cdf3de9e5e96d8245bcd750ee5adcd1f68277a47d6",
+      "size": 8258
     },
     "glass_ui.py": {
       "sha256": "175789c637bb4f5e78dde7188fd5f5574f1ba48502419c28787f90aee553f8aa",
       "size": 15721
+    },
+    "session_store.py": {
+      "sha256": "fd0be548c65f100bc53ceceac72560bc9cbd80480360ee6381ecc35930c27505",
+      "size": 3559
     },
     "smooth.py": {
       "sha256": "494977aea3a45ab452327b2abc343bdbddd4186046e7fa02e840927d88fe1bd8",
